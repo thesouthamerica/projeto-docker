@@ -1,46 +1,51 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-from sqlalchemy import create_all, Column, Integer, String, Float, create_engine
+from sqlalchemy import Column, Integer, String, Float, create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 import os
 
+# Configuração do Banco (Puxando as variáveis que definimos no Docker Compose)
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://user:password@db:5432/produtos_db")
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-class Produto(Base):
+# Modelo da Tabela no Banco
+class ProdutoDB(Base):
     __tablename__ = "produtos"
     id = Column(Integer, primary_key=True, index=True)
     nome = Column(String)
     preco = Column(Float)
 
+# Cria a tabela no banco de dados se ela não existir
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 
-class ProdutoCreate(BaseModel):
+# Modelo de dados para a API (o que o usuário envia)
+class ProdutoSchema(BaseModel):
     nome: str
     preco: float
 
 @app.get("/health")
-def health_check():
+def health():
     return {"status": "ok"}
 
 @app.post("/produtos")
-def criar_produto(produto: ProdutoCreate):
+def criar_produto(produto: ProdutoSchema):
     db = SessionLocal()
-    novo_produto = Produto(nome=produto.nome, preco=produto.preco)
+    novo_produto = ProdutoDB(nome=produto.nome, preco=produto.preco)
     db.add(novo_produto)
     db.commit()
     db.refresh(novo_produto)
+    db.close()
     return novo_produto
 
 @app.get("/produtos")
 def listar_produtos():
     db = SessionLocal()
-    return db.query(Produto).all()
-
-
+    produtos = db.query(ProdutoDB).all()
+    db.close()
+    return produtos
